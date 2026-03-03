@@ -159,54 +159,57 @@ function setupMenuMobile() {
 }
 
 // Formulario de contacto - Opción 2: Envío por PHP (Recomendada)
+// Formulario de contacto - Versión CORREGIDA
 function setupContactForm() {
     const contactForm = document.getElementById('contactForm');
 
-    if (!contactForm) return; // Salir si el formulario no existe
+    if (!contactForm) return;
 
     contactForm.addEventListener('submit', async function(e) {
-        e.preventDefault(); // Prevenir el envío tradicional del formulario
-
-        // --- 1. MOSTRAR INDICADOR DE CARGA (OPCIONAL PERO RECOMENDADO) ---
+        e.preventDefault();
+        
         const submitButton = contactForm.querySelector('button[type="submit"]');
         const originalButtonText = submitButton.innerText;
         submitButton.innerText = 'Enviando...';
         submitButton.disabled = true;
 
-        // --- 2. RECOGER DATOS ---
-        const formData = new FormData(contactForm);
-
         try {
-            // --- 3. ENVIAR DATOS CON FETCH ---
-            const response = await fetch('php/contact.php', { // ¡Asegúrate que la ruta sea correcta!
+            // Recoger datos
+            const formData = new URLSearchParams();
+            formData.append('nombre', document.querySelector('input[name="nombre"]').value);
+            formData.append('email', document.querySelector('input[name="email"]').value);
+            formData.append('mensaje', document.querySelector('textarea[name="mensaje"]').value);
+
+            // Enviar petición
+            const response = await fetch('http://localhost:8000/php/contact.php', {
                 method: 'POST',
-                body: formData
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: formData.toString()
             });
 
-            // --- 4. PROCESAR LA RESPUESTA ---
-            const data = await response.json(); // Esperamos un JSON de respuesta
-
-            if (data.status === 'success') {
-                // Éxito
-                alert(data.message); // O muestra un mensaje más elegante en el HTML
-                contactForm.reset(); // Limpiar el formulario
-            } else {
-                // Error devuelto por el PHP (validación, etc.)
-                let errorMsg = 'Error:\n';
-                if (data.messages && Array.isArray(data.messages)) {
-                    data.messages.forEach(msg => errorMsg += '- ' + msg + '\n');
-                } else {
-                    errorMsg += 'Ocurrió un error desconocido.';
-                }
-                alert(errorMsg);
+            // Verificar si la respuesta es JSON
+            const contentType = response.headers.get('content-type');
+            if (!contentType || !contentType.includes('application/json')) {
+                const text = await response.text();
+                console.error('Respuesta no es JSON:', text.substring(0, 200));
+                throw new Error('El servidor no devolvió JSON válido');
             }
 
+            const data = await response.json();
+            
+            if (data.status === 'success') {
+                alert(data.message);
+                contactForm.reset();
+            } else {
+                const errorMsg = data.messages ? data.messages.join('\n') : 'Error desconocido';
+                alert('Error:\n' + errorMsg);
+            }
         } catch (error) {
-            // Error de red o de conexión
-            console.error('Error:', error);
-            alert('Error de conexión. No se pudo enviar el mensaje.');
+            console.error('Error completo:', error);
+            alert('Error de conexión: ' + error.message);
         } finally {
-            // --- 5. RESTAURAR EL BOTÓN ---
             submitButton.innerText = originalButtonText;
             submitButton.disabled = false;
         }
